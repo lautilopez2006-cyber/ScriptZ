@@ -1,5 +1,14 @@
 # Cambios
 
+## Próxima versión
+
+- **Convertir documento.** Un botón nuevo en Inicio convierte PDF, Word (.docx), OpenDocument (.odt), RTF, HTML, Markdown y texto en un guion. También acepta texto pegado; reemplaza a "Pegar desde Docs o Word".
+  - Reconoce borradores de teatro: `NOMBRE: texto`, acotaciones entre paréntesis y acotaciones en mayúsculas pegadas al diálogo.
+  - La vista previa marca lo que conviene revisar y avisa si un personaje está escrito de dos formas.
+  - Los actores del reparto pasan a las fichas de personajes.
+- Los PDF sin formato de guion ya no se importan desordenados: se rearman los párrafos y se abre la vista previa.
+- La importación de PDF funciona en navegadores y sistemas más viejos.
+
 ## 0.3.2 — noviembre 2026
 - Paquete para la Microsoft Store con la identidad de LZoperator.
 

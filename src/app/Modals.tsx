@@ -16,7 +16,7 @@ const DocumentDialog = lazy(() => import('../views/document/DocumentDialog'));
 const Tour = lazy(() => import('../views/Tour'));
 const CallSheetModal = lazy(() => import('../views/production/CallSheetModal'));
 const SidesModal = lazy(() => import('../views/production/SidesModal'));
-const PasteImport = lazy(() => import('../io/PasteImport'));
+const ConvertDialog = lazy(() => import('../io/ConvertDialog'));
 const CompareView = lazy(() => import('../views/revisions/CompareView'));
 const ShareDialog = lazy(() => import('../share/ShareDialog'));
 const ContestDialog = lazy(() => import('../views/document/ContestDialog'));
@@ -170,7 +170,7 @@ export function Modals() {
       {modal.kind === 'tag' ? <TagDialog /> : null}
       {modal.kind === 'document' ? <DocumentDialog tab={(p as { tab?: string }).tab ?? 'format'} /> : null}
       {modal.kind === 'tour' ? <Tour /> : null}
-      {modal.kind === 'pasteImport' ? <PasteImport /> : null}
+      {modal.kind === 'convert' ? <ConvertDialog {...(p as unknown as Parameters<typeof ConvertDialog>[0])} /> : null}
       {modal.kind === 'pitch' ? <ShareDialog /> : null}
       {modal.kind === 'contest' ? <ContestDialog /> : null}
       {modal.kind === 'compare' ? <CompareView {...(p as unknown as Parameters<typeof CompareView>[0])} /> : null}

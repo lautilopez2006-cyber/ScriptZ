@@ -1,29 +1,38 @@
 // Import any supported file as a new project.
 import { adoptProject } from '../app/actions';
-import { toast, getState } from '../app/store';
+import { toast, getState, openModal, closeModal } from '../app/store';
 import { pickFile } from '../platform';
 import { emptyProject, defaultTitlePage, uid, type Block, type Project, type TitlePage } from '../core/model';
 import { loadProject, ProjectFormatError } from '../core/migrate';
 import { parseFountain } from './fountain';
 import { parseFdx } from './fdx';
 import { isZip } from './zip';
-import { classifyParagraphs, looksLikeFountain, parasFromText, splitTitlePage } from './detect';
+import { applyCast, convertDocument, DOC_EXTENSIONS, extOf, type Converted } from './convert';
 import { t } from '../i18n';
 
-export const IMPORT_EXTENSIONS = ['scriptz', 'json', 'fdx', 'fountain', 'spmd', 'txt', 'md', 'markdown', 'fadein', 'celtx', 'highland', 'wdz', 'pdf', 'docx'];
+export const IMPORT_EXTENSIONS = ['scriptz', 'json', 'fdx', 'fountain', 'spmd', 'txt', 'md', 'markdown', 'fadein', 'celtx', 'highland', 'wdz', 'pdf', 'docx', 'odt', 'rtf', 'html', 'htm'];
 
 function guessTemplate(blocks: Block[]): string {
   if (blocks.some((b) => b.type === 'act')) return 'tv';
   return 'feature';
 }
 
-export function projectFrom(name: string, blocks: Block[], title: Partial<TitlePage>): Project {
+/** "Mi_guion_v2.pdf" → "Mi guion v2" */
+export const titleFromFile = (name: string) => name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim();
+
+export function projectFromConverted(c: Converted): Project {
+  const p = projectFrom(c.name, c.blocks, c.title, c.template);
+  applyCast(p, c.cast);
+  return p;
+}
+
+export function projectFrom(name: string, blocks: Block[], title: Partial<TitlePage>, template?: string): Project {
   const p = emptyProject();
-  const base = name.replace(/\.[^.]+$/, '');
+  const base = titleFromFile(name);
   p.title = (title.title || base).trim();
   p.author = (title.authors ?? '').split('\n')[0] ?? '';
   p.blocks = blocks;
-  p.template = guessTemplate(blocks);
+  p.template = template ?? guessTemplate(blocks);
   p.titlePage = { ...defaultTitlePage(p.title, p.author), ...Object.fromEntries(Object.entries(title).filter(([, v]) => typeof v === 'string')) } as TitlePage;
   const text = blocks.slice(0, 200).map((b) => b.text).join(' ');
   if (/\b(INT|EXT)\.\s/.test(text) && /\b(NIGHT|DAY|CUT TO)\b/.test(text)) p.locale = 'en';
@@ -43,12 +52,8 @@ export async function parseFile(name: string, bytes: Uint8Array): Promise<Projec
     if (r.blocks.some((b) => b.num)) p.revisions.scenesLocked = true;
     return p;
   }
-  if (ext === 'pdf') {
-    const { parsePdfScript } = await import('./pdfImport');
-    const r = await parsePdfScript(bytes);
-    return projectFrom(name, r.blocks, r.title);
-  }
-  if (isZip(bytes) || ['fadein', 'celtx', 'highland', 'wdz', 'docx'].includes(ext)) {
+  if (['pdf', 'docx', 'odt', 'rtf', 'html', 'htm'].includes(ext)) return projectFromConverted(await convertDocument(name, bytes));
+  if (isZip(bytes) || ['fadein', 'celtx', 'highland', 'wdz'].includes(ext)) {
     const { importZipApp } = await import('./apps');
     const r = await importZipApp(name, bytes);
     return projectFrom(name, r.blocks, r.title);
@@ -61,24 +66,37 @@ export async function parseFile(name: string, bytes: Uint8Array): Promise<Projec
   // Fountain / Markdown / plain text
   const src = text();
   if (src.trim().startsWith('{')) { try { return loadProject(src); } catch { /* not JSON */ } }
-  if (ext === 'txt' && !looksLikeFountain(src)) {
-    const { title, body } = splitTitlePage(parasFromText(src));
-    return projectFrom(name, classifyParagraphs(body), title);
-  }
+  if (DOC_EXTENSIONS.includes(ext)) return projectFromConverted(await convertDocument(name, bytes));
   const r = parseFountain(src);
   return projectFrom(name, r.blocks, r.title as Partial<TitlePage>);
 }
 
 export async function importBytes(name: string, bytes: Uint8Array): Promise<void> {
   try {
+    // Loose documents go through the preview; files that already are scripts open right away.
+    const ext = extOf(name);
+    if (DOC_EXTENSIONS.includes(ext) && !/^\s*(\{\s*"|<\?xml[^>]*>\s*<FinalDraft)/.test(new TextDecoder().decode(bytes.slice(0, 200)))) {
+      const c = await convertDocument(name, bytes);
+      if (!c.sure) { openModal('convert', { converted: c }); return; }
+    }
     const p = await parseFile(name, bytes);
     // Imported .scriptz keep their id only if it does not collide with a project already in the library.
     if (getState().library.some((x) => x.id === p.id)) { p.id = uid(); p.revision = 1; }
+    if (getState().modal?.kind === 'convert') closeModal();
     await adoptProject(p, { message: t('home.imported', { title: p.title || name }) });
   } catch (e) {
-    const msg = e instanceof ProjectFormatError ? (e.message === 'newer-version' ? t('err.newerVersion') : t('err.invalidFile')) : String((e as Error)?.message ?? e);
-    toast(msg === 'unsupported-package' ? t('err.unsupported') : t('err.generic', { msg }), 'error', undefined, 7000);
+    toast(importError(e), 'error', undefined, 7000);
   }
+}
+
+export function importError(e: unknown): string {
+  if (e instanceof ProjectFormatError) return e.message === 'newer-version' ? t('err.newerVersion') : t('err.invalidFile');
+  const msg = String((e as Error)?.message ?? e);
+  if (msg === 'unsupported-package') return t('err.unsupported');
+  if (msg === 'no-text') return t('cv.err.noText');
+  if (msg === 'old-doc') return t('cv.err.oldDoc');
+  if ((e as Error)?.name === 'PasswordException') return t('cv.err.password');
+  return t('err.generic', { msg });
 }
 
 export async function importWithPicker(): Promise<void> {

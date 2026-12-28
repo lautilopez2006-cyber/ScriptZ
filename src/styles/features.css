@@ -254,11 +254,6 @@ button.rs-chip { cursor: pointer; }
 .starter.on .st-sheet { box-shadow: 0 0 0 1.5px var(--accent), 0 8px 14px -8px rgba(0, 0, 0, .4); }
 
 /* ---------------------------------------------------------------- paste import */
-.pi-drop { min-height: 320px; border: 2px dashed var(--line-2); border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 28px; text-align: center; outline: none; cursor: text; caret-color: transparent; transition: border-color var(--t), background var(--t); }
-.pi-drop:focus { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 4%, transparent); }
-.pi-drop b { font: 700 18px var(--display); }
-.pi-drop p { margin: 0; color: var(--muted); max-width: 480px; }
-.pi-how { text-align: left; color: var(--text-2); font-size: 13.5px; margin: 10px 0 0; }
 .pi-art { width: 70px; height: 86px; border-radius: 4px; background: var(--page); box-shadow: 0 0 0 1px var(--line), 0 10px 20px -12px rgba(0, 0, 0, .4); padding: 10px 9px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; animation: float-y 3s ease-in-out infinite; }
 .pi-art i { height: 3px; border-radius: 2px; background: var(--line-2); }
 .pi-art i:nth-child(1) { width: 75%; background: var(--accent); }
@@ -279,6 +274,36 @@ button.rs-chip { cursor: pointer; }
 .pi-row.t-transition .pi-text { text-align: right; }
 .pi-row.t-note .pi-text { color: var(--muted); font-style: italic; }
 @media (prefers-reduced-motion: reduce) { .pi-art { animation: none; } }
+.pi-row.t-act .pi-text, .pi-row.t-centered .pi-text { text-align: center; font-weight: 700; text-transform: uppercase; margin-top: 8px; }
+.pi-row.check { background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.cv-start { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 14px 0 6px; }
+.cv-start > p { margin: 0 0 6px; max-width: 480px; color: var(--text-2); }
+.cv-start .cv-error { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; padding: 10px 14px; border-radius: 10px; text-align: left; color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.cv-error svg { flex: none; }
+.cv-busy { display: flex; align-items: center; gap: 10px; min-height: 38px; }
+.cv-or { align-self: stretch; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.cv-or::before, .cv-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.cv-paste { align-self: stretch; min-height: 96px; display: grid; place-items: center; padding: 16px; border: 2px dashed var(--line-2); border-radius: 14px; color: var(--muted); cursor: text; outline: none; transition: border-color var(--t), background var(--t); }
+.cv-paste::before { content: attr(data-hint); }
+.cv-paste:focus { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.cv-top { display: grid; grid-template-columns: 1fr 220px; gap: 12px; }
+.cv-top + .pi-sum { margin-top: 12px; }
+.cv-same { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 13.5px; }
+.cv-chip { border: 1px solid var(--line-2); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 11px; font-weight: 600; }
+.cv-chip:hover { border-color: var(--accent); color: var(--accent); }
+.cv-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; margin: 10px 0 8px; }
+.cv-why { display: block; font: 12.5px/1.4 var(--ui-font); color: var(--accent); text-transform: none; text-align: left; margin-top: 3px; }
+.cv-why button { border: 0; background: none; padding: 4px 6px; color: inherit; font-weight: 700; text-decoration: underline; }
+.cv-who { width: auto; max-width: 100%; }
+.cv-more { padding: 8px 12px; margin: 0; }
+@media (max-width: 640px) {
+  .cv-top { grid-template-columns: 1fr; gap: 0; }
+  .pi-row { grid-template-columns: 104px 1fr; gap: 8px; padding: 4px 8px; }
+  .pi-row .select.sm { padding-left: 8px; font-size: 12px; }
+  .pi-row.t-character .pi-text { padding-left: 14%; }
+  .pi-row.t-parenthetical .pi-text { padding-left: 10%; }
+  .pi-row.t-dialogue .pi-text { padding-left: 5%; padding-right: 0; }
+}
 
 /* ---------------------------------------------------------------- compare */
 .cv { position: fixed; inset: 0; z-index: 900; background: var(--desk, var(--bg)); display: flex; flex-direction: column; animation: fade 200ms ease both; }

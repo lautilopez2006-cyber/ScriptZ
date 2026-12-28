@@ -63,7 +63,7 @@ export const COMMANDS: Command[] = [
   { id: 'replace', label: () => t('fd.replaceAll'), icon: 'replace', run: () => setState({ right: 'find', view: 'write' }), when: hasProject },
   { id: 'contest', label: () => t('ct.title'), icon: 'star', run: () => openModal('contest'), when: hasProject },
   { id: 'pitch', label: () => t('sh.title'), icon: 'share', run: () => openModal('pitch'), when: hasProject },
-  { id: 'pasteImport', label: () => t('pi.title'), icon: 'clipboard', run: () => openModal('pasteImport') },
+  { id: 'convert', label: () => t('cv.title'), icon: 'wand', run: () => openModal('convert') },
   { id: 'open', label: () => t('act.openFile'), icon: 'folder', run: () => { void import('../io/importers').then((m) => m.importWithPicker()); } },
   { id: 'newProject', label: () => t('home.new'), icon: 'plus', run: () => openModal('newProject') },
   { id: 'export', label: () => t('act.export'), icon: 'upload', run: () => openModal('export'), when: hasProject },

@@ -1,17 +1,22 @@
 // Screenplay PDF import: recovers elements from text positions (indentation), page by page.
 import { block, type Block, type ElementType, type TitlePage } from '../core/model';
 import { isSceneHeadingText } from '../core/scenes';
+import type { Para } from './detect';
 
-export interface PdfLine { page: number; x: number; y: number; text: string; size: number }
+export interface PdfLine { page: number; x: number; y: number; text: string; size: number;
+  /** Right edge of the line and page width (points). */
+  end?: number; pageW?: number }
 
 export async function extractPdfLines(bytes: Uint8Array): Promise<PdfLine[]> {
-  const pdfjs = await import('pdfjs-dist');
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  // Legacy build: includes the polyfills older WebViews and phones need (Promise.try, etc.).
   // Run the parser on the main thread ("fake worker"): no worker file to configure.
-  await import('pdfjs-dist/build/pdf.worker.min.mjs');
+  await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
   const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, useSystemFonts: false, disableFontFace: true } as unknown as Parameters<typeof pdfjs.getDocument>[0]).promise;
   const lines: PdfLine[] = [];
   for (let pn = 1; pn <= doc.numPages; pn++) {
     const page = await doc.getPage(pn);
+    const pageW = page.getViewport({ scale: 1 }).width;
     const tc = await page.getTextContent();
     const items = (tc.items as { str: string; transform: number[]; width: number }[]).filter((it) => typeof it.str === 'string');
     const rows = new Map<number, { x: number; str: string; w: number; size: number }[]>();
@@ -27,14 +32,16 @@ export async function extractPdfLines(bytes: Uint8Array): Promise<PdfLine[]> {
       arr.sort((a, b) => a.x - b.x);
       let text = '';
       let end = arr[0].x;
+      let inkEnd = end;
       const cw = (arr[0].size || 12) * 0.6;
       for (const it of arr) {
         const gap = it.x - end;
         if (text && gap > cw * 0.5) text += ' '.repeat(Math.max(1, Math.round(gap / cw)));
         text += it.str;
         end = it.x + (it.w || it.str.length * cw);
+        if (it.str.trim()) inkEnd = end;
       }
-      if (text.trim()) lines.push({ page: pn, x: arr[0].x, y, text: text.replace(/\s+$/, ''), size: arr[0].size });
+      if (text.trim()) lines.push({ page: pn, x: arr[0].x, y, text: text.replace(/\s+$/, ''), size: arr[0].size, end: inkEnd, pageW });
     }
   }
   return lines;
@@ -109,6 +116,80 @@ export function linesToScript(lines: PdfLine[]): { blocks: Block[]; title: Parti
   return { blocks: blocks.length ? blocks : [block('scene', '')], title };
 }
 
-export async function parsePdfScript(bytes: Uint8Array) {
-  return linesToScript(await extractPdfLines(bytes));
+/** Most common left edge of the text. */
+function leftEdge(lines: PdfLine[]): number {
+  const hist = new Map<number, number>();
+  for (const l of lines) { const k = Math.round(l.x / 3) * 3; hist.set(k, (hist.get(k) ?? 0) + 1); }
+  return Math.min(...[...hist.entries()].filter(([, n]) => n >= Math.max(2, lines.length * 0.05)).map(([x]) => x).concat(lines.length ? [] : [0]), Math.max(...lines.map((l) => l.x)));
+}
+
+/** Screenplay page layout: cues and dialogue sit on their own indentation, well inside the action margin. */
+export function isScriptLayout(lines: PdfLine[]): boolean {
+  if (!lines.length) return false;
+  const base = leftEdge(lines);
+  const cw = (lines[0].size || 12) * 0.6;
+  const col = (l: PdfLine) => (l.x - base) / cw;
+  const centered = (l: PdfLine) => !!l.pageW && !!l.end && Math.abs((l.x + l.end) / 2 - l.pageW / 2) < 5;
+  const speech = lines.filter((l) => col(l) >= 7 && col(l) < 14).length;
+  const cues = lines.filter((l) => col(l) >= 16 && col(l) <= 34 && !centered(l) && l.text === l.text.toUpperCase()).length;
+  const heads = lines.filter((l) => isSceneHeadingText(l.text.trim())).length;
+  return speech / lines.length > 0.1 && (heads > 0 || cues / lines.length > 0.05);
+}
+
+/** Ordinary documents (Docs, Word, notes): joins wrapped lines back into the paragraphs the author typed. */
+export function linesToParas(all: PdfLine[]): Para[] {
+  const pages = new Set(all.map((l) => l.page)).size;
+  // Page furniture: page numbers and headers/footers repeated at the same height.
+  const seen = new Map<string, Set<number>>();
+  const mark = (l: PdfLine) => `${Math.round(l.y / 4)}|${l.text.trim().replace(/\d+/g, '#')}`;
+  for (const l of all) seen.set(mark(l), (seen.get(mark(l)) ?? new Set()).add(l.page));
+  const edge = new Map<number, { top: number; bottom: number }>();
+  for (const l of all) { const e = edge.get(l.page) ?? { top: -Infinity, bottom: Infinity }; edge.set(l.page, { top: Math.max(e.top, l.y), bottom: Math.min(e.bottom, l.y) }); }
+  const lines = all.filter((l) => {
+    const e = edge.get(l.page)!;
+    if (l.y !== e.top && l.y !== e.bottom) return true;
+    return !/^[-–— ]*\d+[-–—. ]*$/.test(l.text.trim()) && !(pages >= 3 && seen.get(mark(l))!.size >= Math.max(3, pages * 0.5));
+  });
+  if (!lines.length) return [];
+  const base = leftEdge(lines);
+  const cw = (lines[0].size || 12) * 0.6;
+  const gaps: number[] = [];
+  for (let i = 1; i < lines.length; i++) if (lines[i].page === lines[i - 1].page) gaps.push(lines[i - 1].y - lines[i].y);
+  gaps.sort((a, b) => a - b);
+  // Leading of wrapped lines: the lower quartile, since paragraph gaps are larger.
+  const leading = gaps[Math.floor(gaps.length * 0.25)] || (lines[0].size || 12) * 1.2;
+  const endOf = (l: PdfLine) => l.end ?? l.x + l.text.length * cw;
+  // Where lines wrap: the widest line, unless nothing on the page gets near the right margin.
+  const pageW = lines[0].pageW ?? 612;
+  const widest = Math.max(...lines.map(endOf));
+  const right = widest > pageW * 0.7 ? widest : pageW - base;
+  const upper = (s: string) => /\p{L}/u.test(s) && s === s.toUpperCase();
+  const cueStart = /^\p{Lu}[\p{Lu}\p{M}\p{N} .,'’-]{1,80}(?:\([^)]*\)?)?\s*:(?:\s|$)/u;
+  const out: Para[] = [];
+  let prev: PdfLine | null = null;
+  for (const l of lines) {
+    const text = l.text.trim();
+    const last = out[out.length - 1];
+    let starts = true, blank = false;
+    if (prev && last) {
+      const newPage = prev.page !== l.page;
+      const gap = prev.y - l.y;
+      blank = newPage ? false : gap > leading * 1.35;
+      const word = text.split(/\s+/)[0];
+      const avg = (endOf(l) - l.x) / Math.max(1, text.length);
+      // The next word would have fitted on the line above: the author pressed Enter.
+      const fitted = endOf(prev) + avg * (word.length + 1) * 0.95 < right;
+      const closed = /[.!?…:"”»)]$/.test(last.text);
+      const head = text.split(/\s+/).slice(0, 3).join(' ');
+      starts = blank || fitted || Math.abs(l.x - prev.x) > cw * 2 || Math.abs(l.size - prev.size) > 1
+        || (closed && cueStart.test(text)) || (closed && !/:$/.test(last.text) && !upper(prev.text) && upper(head) && head.length > 6);
+      if (newPage && starts) blank = true;
+    }
+    if (starts) {
+      const center = Math.abs((l.x + endOf(l)) / 2 - pageW / 2) < 6 && l.x - base > 18;
+      out.push({ text, indent: center ? 0 : Math.max(0, (l.x - base) / cw), center, blankBefore: blank });
+    } else last.text += (/\p{L}-$/u.test(last.text) && /^\p{Ll}/u.test(text) ? '' : ' ') + text;
+    prev = l;
+  }
+  return out;
 }

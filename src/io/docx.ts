@@ -164,6 +164,11 @@ export function parseDocxXml(xml: string, stylesXml: string): Block[] {
 }
 
 export function parseDocxParas(xml: string, stylesXml: string): { blocks: Block[]; title: Partial<TitlePage> } {
+  const { title, body } = splitTitlePage(docxParas(xml, stylesXml));
+  return { blocks: classifyParagraphs(body), title };
+}
+
+export function docxParas(xml: string, stylesXml: string): Para[] {
   const styleName = new Map<string, string>();
   for (const m of stylesXml.matchAll(/<w:style\b[^>]*w:styleId="([^"]+)"[^>]*>[\s\S]*?<w:name w:val="([^"]+)"/g)) styleName.set(m[1], m[2].toLowerCase());
   // Indentation inherited from paragraph styles.
@@ -194,6 +199,5 @@ export function parseDocxParas(xml: string, stylesXml: string): { blocks: Block[
       blank = false;
     }
   }
-  const { title, body } = splitTitlePage(paras);
-  return { blocks: classifyParagraphs(body), title };
+  return paras;
 }
