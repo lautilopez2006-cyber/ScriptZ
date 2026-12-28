@@ -1,6 +1,6 @@
 # Cambios
 
-## Próxima versión
+## 0.4.0 — diciembre 2026
 
 - **Convertir documento.** Un botón nuevo en Inicio convierte PDF, Word (.docx), OpenDocument (.odt), RTF, HTML, Markdown y texto en un guion. También acepta texto pegado; reemplaza a "Pegar desde Docs o Word".
   - Reconoce borradores de teatro: `NOMBRE: texto`, acotaciones entre paréntesis y acotaciones en mayúsculas pegadas al diálogo.
